@@ -18,8 +18,8 @@ rootProject.name = "android-external-instrumentation"
 
 // app      : the Compose app under test (com.example.demo)
 // uitest           : standalone UIAutomator test app (com.android.test), NOT linked via targetProjectPath
-// macrobenchmark   : Macrobenchmark tests (startup + journey), targetProjectPath = :app
-// baselineprofile  : Baseline Profile generator, targetProjectPath = :app
+// macrobenchmark   : standalone Macrobenchmark test app (com.android.application), NOT linked via targetProjectPath
+// baselineprofile  : standalone Baseline Profile generator app (com.android.application), NOT linked via targetProjectPath
 include(":app")
 include(":uitest")
 include(":macrobenchmark")

@@ -1,16 +1,15 @@
-// Baseline Profile producer. It is a com.android.test module linked to the app through
-// targetProjectPath. The androidx.baselineprofile plugin runs BaselineProfileGenerator on
-// a connected device/emulator and writes the result into the app's build, so it ships in the APK.
+// Standalone Baseline Profile generator app. It is a com.android.application module with an
+// androidTest source set, like :uitest. It has NO targetProjectPath and does not depend on
+// :app at build time. The profile is NOT injected automatically: see the README for how to
+// pull it off the device and copy it into app/src/main/baselineProfiles/.
 plugins {
-    alias(libs.plugins.android.test)
+    alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.android)
-    alias(libs.plugins.androidx.baselineprofile)
 }
 
 android {
     namespace = "com.example.demo.baselineprofile"
     compileSdk = 36
-    targetProjectPath = ":app"
 
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
@@ -18,23 +17,21 @@ android {
     }
 
     defaultConfig {
+        applicationId = "com.example.demo.baselineprofile"
         minSdk = 28
         targetSdk = 36
+        versionCode = 1
+        versionName = "1.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 }
 
-baselineProfile {
-    // Generate on the connected emulator/device (used by CI and local runs).
-    useConnectedDevices = true
-}
-
 dependencies {
-    implementation(libs.androidx.benchmark.macro.junit4)
-    implementation(libs.androidx.test.runner)
-    implementation(libs.androidx.test.ext.junit)
-    implementation(libs.androidx.test.uiautomator)
-    implementation(libs.junit)
+    androidTestImplementation(libs.androidx.benchmark.macro.junit4)
+    androidTestImplementation(libs.androidx.test.runner)
+    androidTestImplementation(libs.androidx.test.ext.junit)
+    androidTestImplementation(libs.androidx.test.uiautomator)
+    androidTestImplementation(libs.junit)
 }
 
 kotlin {

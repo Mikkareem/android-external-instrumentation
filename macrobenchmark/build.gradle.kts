@@ -1,14 +1,15 @@
-// Macrobenchmark module. It is a com.android.test module linked to the app through
-// targetProjectPath, so Gradle builds the app's "benchmark" variant for it.
+// Standalone Macrobenchmark test app. It is a com.android.application module with an
+// androidTest source set, like :uitest. It has NO targetProjectPath and does not depend on
+// :app at build time. It launches com.example.demo by package name at runtime.
+// Install the app's benchmark build first: ./gradlew :app:installBenchmark
 plugins {
-    alias(libs.plugins.android.test)
+    alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.android)
 }
 
 android {
     namespace = "com.example.demo.macrobenchmark"
     compileSdk = 36
-    targetProjectPath = ":app"
 
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
@@ -16,28 +17,21 @@ android {
     }
 
     defaultConfig {
+        applicationId = "com.example.demo.macrobenchmark"
         minSdk = 24
         targetSdk = 36
+        versionCode = 1
+        versionName = "1.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
-    }
-
-    buildTypes {
-        // Must match the app's "benchmark" build type. Benchmarks run with:
-        //   ./gradlew :macrobenchmark:connectedBenchmarkAndroidTest
-        create("benchmark") {
-            isDebuggable = true
-            signingConfig = signingConfigs.getByName("debug")
-            matchingFallbacks += listOf("release")
-        }
     }
 }
 
 dependencies {
-    implementation(libs.androidx.benchmark.macro.junit4)
-    implementation(libs.androidx.test.runner)
-    implementation(libs.androidx.test.ext.junit)
-    implementation(libs.androidx.test.uiautomator)
-    implementation(libs.junit)
+    androidTestImplementation(libs.androidx.benchmark.macro.junit4)
+    androidTestImplementation(libs.androidx.test.runner)
+    androidTestImplementation(libs.androidx.test.ext.junit)
+    androidTestImplementation(libs.androidx.test.uiautomator)
+    androidTestImplementation(libs.junit)
 }
 
 kotlin {

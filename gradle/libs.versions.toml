@@ -9,7 +9,6 @@ testRunner = "1.6.2"
 testExtJunit = "1.2.1"
 junit = "4.13.2"
 benchmarkMacro = "1.5.0"
-baselineProfile = "1.5.0"
 
 [libraries]
 androidx-core-ktx = { group = "androidx.core", name = "core-ktx", version.ref = "coreKtx" }
@@ -29,5 +28,3 @@ androidx-benchmark-macro-junit4 = { group = "androidx.benchmark", name = "benchm
 android-application = { id = "com.android.application", version.ref = "agp" }
 kotlin-android = { id = "org.jetbrains.kotlin.android", version.ref = "kotlin" }
 kotlin-compose = { id = "org.jetbrains.kotlin.plugin.compose", version.ref = "kotlin" }
-android-test = { id = "com.android.test", version.ref = "agp" }
-androidx-baselineprofile = { id = "androidx.baselineprofile", version.ref = "baselineProfile" }

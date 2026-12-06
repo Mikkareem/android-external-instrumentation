@@ -1,15 +1,13 @@
 # android-external-instrumentation
 
-| Module            | Application ID / namespace       | What it is |
-|-------------------|----------------------------------|------------|
-| `app`             | `com.example.demo`              | Simple Jetpack Compose app with 3 pages (Home, Form, Todo) and interactive components. Each interactive element has a `testTag`. Has a `benchmark` build type (release-like, not debuggable). |
-| `uitest`          | `com.android.test`              | Standalone UIAutomator test app. Has **no** `targetProjectPath`. It finds and drives `com.example.demo` at runtime by package name. |
-| `macrobenchmark`  | `com.example.demo.macrobenchmark` | Macrobenchmark tests (cold startup with and without a baseline profile, plus a page journey for frame timing). Linked to `:app` with `targetProjectPath = ":app"`. |
-| `baselineprofile` | `com.example.demo.baselineprofile` | Baseline Profile producer. Runs the user journeys and generates the profile that `:app` ships. Linked to `:app` with `targetProjectPath = ":app"`. |
+| Module            | Application ID                    | What it is |
+|-------------------|-----------------------------------|------------|
+| `app`             | `com.example.demo`                | Simple Jetpack Compose app with 3 pages (Home, Form, Todo) and interactive components. Each interactive element has a `testTag`. Has a `benchmark` build type (release-like, not debuggable). |
+| `uitest`          | `com.android.test`                | Standalone UIAutomator test app. Has **no** `targetProjectPath`. Drives `com.example.demo` by package name at runtime. |
+| `macrobenchmark`  | `com.example.demo.macrobenchmark` | Standalone Macrobenchmark test app. Has **no** `targetProjectPath`. Measures cold startup (with and without a baseline profile) and a page journey. |
+| `baselineprofile` | `com.example.demo.baselineprofile`| Standalone Baseline Profile generator app. Has **no** `targetProjectPath`. Runs the user journeys and writes a profile you copy into `app`. |
 
-`uitest` is not linked to the app at build time, so it is built and installed on its own. The test app targets the app through the device, not through Gradle.
-
-`macrobenchmark` and `baselineprofile` are linked to `:app` on purpose. Gradle requires `targetProjectPath` for `com.android.test` modules, and the baseline profile plugin uses that link to build the app's `benchmark` variant and to put the generated profile into the APK.
+Nothing is linked at build time. Each module is built and installed on its own, and each one reaches `com.example.demo` through the device by package name. The trade-off: Gradle does not keep the modules in sync, and you move the baseline profile between them by hand (see below).
 
 ## Pages in `com.example.demo`
 
@@ -34,16 +32,22 @@ Requires JDK 17+ and the Android SDK (platform 36, build-tools installed by AGP)
 Run these on a connected device or emulator (API 28+ for baseline profile generation).
 
 ```bash
-# Generate the baseline profile. The result is written into the app's build and shipped in its APK.
-./gradlew :app:generateBaselineProfile
+# 1. Install the benchmark build of the app under test (non-debuggable, required for benchmarks)
+./gradlew :app:installBenchmark
 
-# Run the macrobenchmarks against the benchmark build of the app (startup and page journey).
-./gradlew :macrobenchmark:connectedBenchmarkAndroidTest
+# 2. Generate the baseline profile
+./gradlew :baselineprofile:connectedDebugAndroidTest
+
+# 3. Pull the generated profile off the device. The test output names the exact device path.
+#    Then copy it into the app so it is compiled into the release-like build:
+adb pull <device path printed by step 2> app/src/main/baselineProfiles/baseline-prof.txt
+./gradlew :app:installBenchmark
+
+# 4. Run the macrobenchmarks against the benchmark build of the app
+./gradlew :macrobenchmark:connectedDebugAndroidTest
 ```
 
-Benchmark results are printed in the test output and written under `macrobenchmark/build/outputs/`. Benchmarks need a non-debuggable app build, which is why they use the `benchmark` variant and not `debug`.
-
-The test run fails with a clear message if `com.example.demo` is not installed.
+`CompilationMode.Partial(BaselineProfileMode.Require)` fails if the profile is not installed, so run step 3 before step 4. Results print in the test output.
 
 ## How the UIAutomator tests work
 

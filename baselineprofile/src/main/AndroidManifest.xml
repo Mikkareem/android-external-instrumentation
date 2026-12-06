@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <!-- Needed on Android 11+ so this test app can look up and launch com.example.demo. -->
+    <queries>
+        <package android:name="com.example.demo" />
+    </queries>
+
+    <application android:label="Baseline Profile Test App" />
+
+</manifest>
