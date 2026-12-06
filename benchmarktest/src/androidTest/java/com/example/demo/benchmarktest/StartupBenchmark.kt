@@ -6,7 +6,6 @@ import androidx.benchmark.macro.StartupMode
 import androidx.benchmark.macro.StartupTimingMetric
 import androidx.benchmark.macro.junit4.MacrobenchmarkRule
 import androidx.test.ext.junit.runners.AndroidJUnit4
-import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.filters.LargeTest
 import org.junit.Rule
 import org.junit.Test
@@ -20,8 +19,8 @@ class StartupBenchmark {
     @get:Rule
     val benchmarkRule = MacrobenchmarkRule()
 
-    private val TARGET_PACKAGE: String =
-        InstrumentationRegistry.getInstrumentation().targetContext.packageName
+    // Out-of-process: this host app measures the separately installed baselinetest app.
+    private val TARGET_PACKAGE = "com.example.demo.baselinetest"
 
     @Test
     fun startupNoCompilation() = startup(CompilationMode.None())

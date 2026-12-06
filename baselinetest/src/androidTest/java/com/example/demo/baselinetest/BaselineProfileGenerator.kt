@@ -3,7 +3,6 @@ package com.example.demo.baselinetest
 import androidx.benchmark.macro.MacrobenchmarkScope
 import androidx.benchmark.macro.junit4.BaselineProfileRule
 import androidx.test.ext.junit.runners.AndroidJUnit4
-import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.filters.LargeTest
 import androidx.test.uiautomator.By
 import androidx.test.uiautomator.BySelector
@@ -24,8 +23,8 @@ class BaselineProfileGenerator {
     @get:Rule
     val baselineProfileRule = BaselineProfileRule()
 
-    private val TARGET_PACKAGE: String =
-        InstrumentationRegistry.getInstrumentation().targetContext.packageName
+    // Out-of-process: this host app generates the profile for the separately installed benchmarktest app.
+    private val TARGET_PACKAGE = "com.example.demo.benchmarktest"
 
     @Test
     fun generate() = baselineProfileRule.collect(

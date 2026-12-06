@@ -220,6 +220,8 @@ jobs:
           disable-animations: true
           emulator-boot-timeout: 900
           script: |
+            # Install the app under test first: benchmarktest measures the installed baselinetest app.
+            ./gradlew :baselinetest:installBenchmark --no-daemon
             ./gradlew :benchmarktest:connectedBenchmarkAndroidTest --no-daemon
 
       - name: Upload test reports
@@ -291,6 +293,8 @@ jobs:
           disable-animations: true
           emulator-boot-timeout: 900
           script: |
+            # Install the app under test first: baselinetest profiles the installed benchmarktest app.
+            ./gradlew :benchmarktest:installBenchmark --no-daemon
             ./gradlew :baselinetest:connectedBenchmarkAndroidTest --no-daemon
 
       - name: Upload test reports
