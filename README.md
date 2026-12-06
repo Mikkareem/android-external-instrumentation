@@ -1,42 +1,57 @@
 # android-external-instrumentation
 
-One shared Compose demo UI, tested through four standalone Android app modules. Each use case is its own application module. Each one depends on the same library, and none of them uses `targetProjectPath`.
+One shared Compose demo UI, packaged as four **testable apps**. Each testable app is tested by its own **standalone test app**.
 
-| Module            | Application ID                       | What it is |
-|-------------------|--------------------------------------|------------|
-| `demo-library`    | (library, namespace `com.example.demo`) | Compose demo UI: Home, Form, Todo, plus the launcher activity. One variant. Minification is decided by the app that consumes it. |
-| `uitest`          | `com.example.demo.uitest`            | Debug build of the demo, with UIAutomator UI tests. |
-| `releaseuitest`   | `com.example.demo.releaseuitest`     | Minified (R8) and resource-shrunk release build of the demo, with the same UI tests. |
-| `benchmarktest`   | `com.example.demo.benchmarktest`     | Non-debuggable `benchmark` build, with Macrobenchmark tests (startup and page journey). |
-| `baselinetest`    | `com.example.demo.baselinetest`      | Non-debuggable `benchmark` build, with the Baseline Profile generator. |
-
-Test hosting:
-
-- `uitest` and `releaseuitest` test their own app. The test runs inside that app's process.
-- `benchmarktest` and `baselinetest` are separate hosts. Each one measures the other's installed benchmark app, `com.example.demo.baselinetest` and `com.example.demo.benchmarktest`. Measuring in a separate process matters because cold starts kill the app's process. Running in-process would kill the test runner too.
-
-Because the benchmark hosts measure each other, install the target first: `./gradlew :baselinetest:installBenchmark` before running `benchmarktest`, and the reverse for `baselinetest`. The workflow does this.
-
-## Run
-
-Requires JDK 17+, the Android SDK (platform 36), and a connected device or emulator.
-
-```bash
-./gradlew :uitest:connectedDebugAndroidTest
-./gradlew :releaseuitest:connectedReleaseAndroidTest
-./gradlew :baselinetest:installBenchmark
-./gradlew :benchmarktest:connectedBenchmarkAndroidTest
-./gradlew :benchmarktest:installBenchmark
-./gradlew :baselinetest:connectedBenchmarkAndroidTest
+```
+demo-library  (Kotlin Multiplatform Android library, single variant)
+   ^
+   |  depends on
+debugui-app   releaseui-app   benchmark-app   baseline-app        <- testable apps
+   ^              ^               ^               ^
+   |  found and driven at runtime by package name (no Gradle link)
+uitest        releaseuitest   benchmarktest   baselinetest        <- standalone test apps
 ```
 
-Gradle installs the app and its test APK for you. No separate install step is needed.
+| Module          | Application ID                   | What it is |
+|-----------------|----------------------------------|------------|
+| `demo-library`  | namespace `com.example.demo`     | The Compose demo (Home, Form, Todo) and its launcher activity. A Kotlin Multiplatform Android library with one variant, so debug and release apps consume the same thing. |
+| `debugui-app`   | `com.example.demo.debugui`       | Debug build of the demo. |
+| `releaseui-app` | `com.example.demo.releaseui`     | Minified (R8) and resource-shrunk release build. |
+| `benchmark-app` | `com.example.demo.benchmark`     | Minified, non-debuggable, profileable release build for Macrobenchmark. |
+| `baseline-app`  | `com.example.demo.baseline`      | Minified, non-debuggable, profileable release build for Baseline Profile generation. |
+| `uitest`        | `com.example.demo.uitest`        | UIAutomator UI tests against `debugui-app`. |
+| `releaseuitest` | `com.example.demo.releaseuitest` | The same UI tests against `releaseui-app`, plus a check that the installed app is not debuggable. |
+| `benchmarktest` | `com.example.demo.benchmarktest` | Macrobenchmark tests (startup and page journey) against `benchmark-app`. |
+| `baselinetest`  | `com.example.demo.baselinetest`  | Baseline Profile generator against `baseline-app`. |
+
+None of the test apps uses `targetProjectPath`, and none depends on the library or on the app it tests. They are separate apps with their own process, so a cold start of the app under test cannot take the test runner down with it.
+
+## Toolchain
+
+Gradle 9.9.3, Android Gradle Plugin 9.5.3, Kotlin 2.5.0, `compileSdk` 37.1 (Compose requires it), `targetSdk` 37, JDK 17+. The emulator runs API 37 only.
+
+## Run locally
+
+Needs a connected device or emulator on API 37. Install the testable app, then run its test app.
+
+```bash
+./gradlew :debugui-app:installDebug    :uitest:connectedDebugAndroidTest
+./gradlew :releaseui-app:installRelease :releaseuitest:connectedDebugAndroidTest
+./gradlew :benchmark-app:installRelease :benchmarktest:connectedDebugAndroidTest
+./gradlew :baseline-app:installRelease  :baselinetest:connectedDebugAndroidTest
+```
+
+## CI
+
+`.github/workflows/ui-tests.yml` (manual dispatch):
+
+1. **Purge caches** (only if the `purge-caches` input is true) deletes every existing Actions cache.
+2. **Prepare** is the parent job. It downloads the Gradle dependencies, builds every module, downloads the SDK 37.1 platform, and creates the AVD snapshot. It is the only job that writes caches.
+3. If prepare succeeds, **four jobs run in parallel**, one per testable app and test app pair. They only read the caches and fail if one is missing. On failure they upload `logcat.txt`.
 
 ## Notes
 
-- **Release signing:** the `release` build is signed with the debug key, so it installs without a keystore. Do not distribute it.
-- **`benchmark` build type:** it is created from `release`, so it is minified too. It is not debuggable, which Macrobenchmark and Baseline Profile require.
-- **Macrobenchmark on emulators:** `benchmarktest` sets `androidx.benchmark.suppressErrors=EMULATOR,NOT-SELF-INSTRUMENTING`. The emulator suppression lets the tests run in CI. Numbers from an emulator are not representative of a real device.
-- **Compiled profile:** the Macrobenchmark "with baseline profile" test uses `BaselineProfileMode.UseIfAvailable`. In CI no profile is installed, so that test measures the app without one.
-- **Baseline profile:** `baselinetest` generates a profile on the device, but nothing copies it into `:demo-library`. To ship one, pull it from the device, then copy it to `demo-library/src/main/baselineProfiles/baseline-prof.txt` and rebuild. The test output names the device path.
-- **Proguard for tests:** `releaseuitest/proguard-test-rules.pro` ignores the compile-time-only `errorprone` annotations that AndroidX test libraries reference. The test APK is minified with the release build.
+- **Release signing:** the release builds are signed with the debug key so they install without a keystore. Do not distribute them.
+- **Macrobenchmark on emulators:** `benchmarktest` sets `androidx.benchmark.suppressErrors=EMULATOR,NOT-SELF-INSTRUMENTING`. Numbers from an emulator are not representative of a real device.
+- **Compiled profile:** the "with baseline profile" Macrobenchmark test uses `BaselineProfileMode.UseIfAvailable`. In CI no profile is installed, so it measures the app without one.
+- **Baseline profile output:** `baselinetest` generates the profile on the device. Nothing copies it into the app. To ship one, pull it from the device (the test output names the path) and place it at `demo-library/src/androidMain/baselineProfiles/baseline-prof.txt` or in the app module's `src/main/baselineProfiles/`.

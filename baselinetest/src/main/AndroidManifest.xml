@@ -1,13 +1,13 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
-    <!-- Needed on Android 11+ so this test app can see and launch the app under test (com.example.demo.benchmarktest). -->
+    <!-- Needed on Android 11+ so this test app can see and launch the app under test. -->
     <queries>
-        <package android:name="com.example.demo.benchmarktest" />
+        <package android:name="com.example.demo.baseline" />
     </queries>
 
     <application
-        android:label="Demo (baselinetest host)"
+        android:label="Baseline profile tests"
         android:usesCleartextTraffic="true" />
 
 </manifest>

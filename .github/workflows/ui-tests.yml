@@ -3,25 +3,47 @@ name: UI Tests (Emulator)
 on:
   workflow_dispatch:
     inputs:
-      api-level:
-        description: "Android API level for the emulator"
+      purge-caches:
+        description: "Delete ALL existing GitHub Actions caches of this repository first, then rebuild them"
         required: true
-        default: "36"
-        type: choice
-        options: ["34", "35", "36"]
-      target:
-        description: "Emulator image target"
-        required: true
-        default: "google_apis"
-        type: choice
-        options: ["google_apis", "google_apis_playstore", "default"]
+        default: false
+        type: boolean
 
 permissions:
   contents: read
 
+env:
+  # Android 17 / API 37 only.
+  API_LEVEL: "37.0"
+  EMULATOR_TARGET: google_apis
+  EMULATOR_ARCH: x86_64
+  SDK_ROOT: /usr/local/lib/android/sdk
+  AVD_CACHE_KEY: avd-37.0-google_apis-x86_64-v1
+  SDK_CACHE_KEY: android-sdk-37.1-buildtools36-v1
+
 jobs:
-  uitest:
-    name: UI Tests (debug)
+  # Optional first step: wipe every existing Actions cache so everything below starts fresh.
+  purge-caches:
+    name: Purge caches
+    if: ${{ inputs.purge-caches }}
+    runs-on: ubuntu-latest
+    permissions:
+      actions: write
+      contents: read
+    steps:
+      - name: Delete all caches
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh cache list --repo "$GITHUB_REPOSITORY" --limit 100 || true
+          gh cache delete --all --repo "$GITHUB_REPOSITORY" || echo "No caches to delete"
+
+  # Parent job: downloads Gradle dependencies, Android SDK pieces, and the AVD once.
+  # It is the only job that writes caches. The four test jobs below only read them.
+  prepare:
+    name: Prepare caches (Gradle, SDK, AVD)
+    needs: purge-caches
+    if: ${{ !cancelled() && (needs.purge-caches.result == 'success' || needs.purge-caches.result == 'skipped') }}
     runs-on: ubuntu-latest
     timeout-minutes: 60
 
@@ -29,14 +51,32 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Set up JDK 17
-        uses: actions/setup-java@v4
+      - name: Set up JDK 21
+        uses: actions/setup-java@v5
         with:
           distribution: temurin
-          java-version: "17"
+          java-version: "21"
 
-      - name: Set up Gradle
+      - name: Set up Gradle (writes the dependency cache)
         uses: gradle/actions/setup-gradle@v4
+        with:
+          cache-read-only: false
+
+      - name: Restore Android SDK cache
+        uses: actions/cache@v4
+        with:
+          path: |
+            ${{ env.SDK_ROOT }}/platforms/android-37.1
+            ${{ env.SDK_ROOT }}/build-tools/36.0.0
+          key: ${{ env.SDK_CACHE_KEY }}
+
+      - name: Download Gradle dependencies and build every module
+        run: >
+          ./gradlew --no-daemon
+          :debugui-app:assembleDebug :releaseui-app:assembleRelease
+          :benchmark-app:assembleRelease :baseline-app:assembleRelease
+          :uitest:assembleDebugAndroidTest :releaseuitest:assembleDebugAndroidTest
+          :benchmarktest:assembleDebugAndroidTest :baselinetest:assembleDebugAndroidTest
 
       - name: Enable KVM for hardware acceleration
         run: |
@@ -45,21 +85,22 @@ jobs:
           sudo udevadm trigger --name-match=kvm
 
       - name: Restore AVD cache
-        uses: actions/cache@v4
         id: avd-cache
+        uses: actions/cache@v4
         with:
           path: |
             ~/.android/avd/*
             ~/.android/adb*
-          key: avd-${{ inputs.api-level }}-${{ inputs.target }}-x86_64
+            ${{ env.SDK_ROOT }}/system-images
+          key: ${{ env.AVD_CACHE_KEY }}
 
       - name: Create AVD and generate snapshot for caching
         if: steps.avd-cache.outputs.cache-hit != 'true'
         uses: reactivecircus/android-emulator-runner@v2
         with:
-          api-level: ${{ inputs.api-level }}
-          target: ${{ inputs.target }}
-          arch: x86_64
+          api-level: ${{ env.API_LEVEL }}
+          target: ${{ env.EMULATOR_TARGET }}
+          arch: ${{ env.EMULATOR_ARCH }}
           channel: stable
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
           disable-animations: false
@@ -67,32 +108,79 @@ jobs:
           emulator-boot-timeout: 900
           script: echo "Generated AVD snapshot for caching."
 
-      - name: Run UI Tests (debug) on emulator
+  uitest:
+    name: UI tests (debug app)
+    needs: prepare
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - name: Set up Gradle (read-only, uses the cache from prepare)
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          cache-read-only: true
+
+      - name: Restore Android SDK cache
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            ${{ env.SDK_ROOT }}/platforms/android-37.1
+            ${{ env.SDK_ROOT }}/build-tools/36.0.0
+          key: ${{ env.SDK_CACHE_KEY }}
+          fail-on-cache-miss: true
+
+      - name: Enable KVM for hardware acceleration
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      - name: Restore AVD cache
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            ~/.android/avd/*
+            ~/.android/adb*
+            ${{ env.SDK_ROOT }}/system-images
+          key: ${{ env.AVD_CACHE_KEY }}
+          fail-on-cache-miss: true
+
+      - name: Run UI tests (debug app) on emulator
         uses: reactivecircus/android-emulator-runner@v2
         with:
-          api-level: ${{ inputs.api-level }}
-          target: ${{ inputs.target }}
-          arch: x86_64
+          api-level: ${{ env.API_LEVEL }}
+          target: ${{ env.EMULATOR_TARGET }}
+          arch: ${{ env.EMULATOR_ARCH }}
           channel: stable
           emulator-options: -no-snapshot-save -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
           disable-animations: true
           emulator-boot-timeout: 900
-          script: |
-            ./gradlew :uitest:connectedDebugAndroidTest --no-daemon
+          script: ./gradlew :debugui-app:installDebug :uitest:connectedDebugAndroidTest --no-daemon || { adb logcat -d -t 4000 > logcat.txt; exit 1; }
 
       - name: Upload test reports
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: uitest-api${{ inputs.api-level }}
+          name: uitest
           path: |
             uitest/build/reports/androidTests/
             uitest/build/outputs/androidTest-results/
             uitest/build/outputs/connected_android_test_additional_output/
+            logcat.txt
           if-no-files-found: ignore
 
   releaseuitest:
-    name: UI Tests (release, minified)
+    name: UI tests (minified release app)
+    needs: prepare
     runs-on: ubuntu-latest
     timeout-minutes: 60
 
@@ -100,14 +188,25 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Set up JDK 17
-        uses: actions/setup-java@v4
+      - name: Set up JDK 21
+        uses: actions/setup-java@v5
         with:
           distribution: temurin
-          java-version: "17"
+          java-version: "21"
 
-      - name: Set up Gradle
+      - name: Set up Gradle (read-only, uses the cache from prepare)
         uses: gradle/actions/setup-gradle@v4
+        with:
+          cache-read-only: true
+
+      - name: Restore Android SDK cache
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            ${{ env.SDK_ROOT }}/platforms/android-37.1
+            ${{ env.SDK_ROOT }}/build-tools/36.0.0
+          key: ${{ env.SDK_CACHE_KEY }}
+          fail-on-cache-miss: true
 
       - name: Enable KVM for hardware acceleration
         run: |
@@ -116,54 +215,42 @@ jobs:
           sudo udevadm trigger --name-match=kvm
 
       - name: Restore AVD cache
-        uses: actions/cache@v4
-        id: avd-cache
+        uses: actions/cache/restore@v4
         with:
           path: |
             ~/.android/avd/*
             ~/.android/adb*
-          key: avd-${{ inputs.api-level }}-${{ inputs.target }}-x86_64
+            ${{ env.SDK_ROOT }}/system-images
+          key: ${{ env.AVD_CACHE_KEY }}
+          fail-on-cache-miss: true
 
-      - name: Create AVD and generate snapshot for caching
-        if: steps.avd-cache.outputs.cache-hit != 'true'
+      - name: Run UI tests (minified release app) on emulator
         uses: reactivecircus/android-emulator-runner@v2
         with:
-          api-level: ${{ inputs.api-level }}
-          target: ${{ inputs.target }}
-          arch: x86_64
-          channel: stable
-          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
-          disable-animations: false
-          force-avd-creation: false
-          emulator-boot-timeout: 900
-          script: echo "Generated AVD snapshot for caching."
-
-      - name: Run UI Tests (release, minified) on emulator
-        uses: reactivecircus/android-emulator-runner@v2
-        with:
-          api-level: ${{ inputs.api-level }}
-          target: ${{ inputs.target }}
-          arch: x86_64
+          api-level: ${{ env.API_LEVEL }}
+          target: ${{ env.EMULATOR_TARGET }}
+          arch: ${{ env.EMULATOR_ARCH }}
           channel: stable
           emulator-options: -no-snapshot-save -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
           disable-animations: true
           emulator-boot-timeout: 900
-          script: |
-            ./gradlew :releaseuitest:connectedReleaseAndroidTest --no-daemon
+          script: ./gradlew :releaseui-app:installRelease :releaseuitest:connectedDebugAndroidTest --no-daemon || { adb logcat -d -t 4000 > logcat.txt; exit 1; }
 
       - name: Upload test reports
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: releaseuitest-api${{ inputs.api-level }}
+          name: releaseuitest
           path: |
             releaseuitest/build/reports/androidTests/
             releaseuitest/build/outputs/androidTest-results/
             releaseuitest/build/outputs/connected_android_test_additional_output/
+            logcat.txt
           if-no-files-found: ignore
 
   benchmarktest:
-    name: Macrobenchmark
+    name: Macrobenchmark (benchmark app)
+    needs: prepare
     runs-on: ubuntu-latest
     timeout-minutes: 60
 
@@ -171,14 +258,25 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Set up JDK 17
-        uses: actions/setup-java@v4
+      - name: Set up JDK 21
+        uses: actions/setup-java@v5
         with:
           distribution: temurin
-          java-version: "17"
+          java-version: "21"
 
-      - name: Set up Gradle
+      - name: Set up Gradle (read-only, uses the cache from prepare)
         uses: gradle/actions/setup-gradle@v4
+        with:
+          cache-read-only: true
+
+      - name: Restore Android SDK cache
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            ${{ env.SDK_ROOT }}/platforms/android-37.1
+            ${{ env.SDK_ROOT }}/build-tools/36.0.0
+          key: ${{ env.SDK_CACHE_KEY }}
+          fail-on-cache-miss: true
 
       - name: Enable KVM for hardware acceleration
         run: |
@@ -187,56 +285,42 @@ jobs:
           sudo udevadm trigger --name-match=kvm
 
       - name: Restore AVD cache
-        uses: actions/cache@v4
-        id: avd-cache
+        uses: actions/cache/restore@v4
         with:
           path: |
             ~/.android/avd/*
             ~/.android/adb*
-          key: avd-${{ inputs.api-level }}-${{ inputs.target }}-x86_64
+            ${{ env.SDK_ROOT }}/system-images
+          key: ${{ env.AVD_CACHE_KEY }}
+          fail-on-cache-miss: true
 
-      - name: Create AVD and generate snapshot for caching
-        if: steps.avd-cache.outputs.cache-hit != 'true'
+      - name: Run Macrobenchmark (benchmark app) on emulator
         uses: reactivecircus/android-emulator-runner@v2
         with:
-          api-level: ${{ inputs.api-level }}
-          target: ${{ inputs.target }}
-          arch: x86_64
-          channel: stable
-          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
-          disable-animations: false
-          force-avd-creation: false
-          emulator-boot-timeout: 900
-          script: echo "Generated AVD snapshot for caching."
-
-      - name: Run Macrobenchmark on emulator
-        uses: reactivecircus/android-emulator-runner@v2
-        with:
-          api-level: ${{ inputs.api-level }}
-          target: ${{ inputs.target }}
-          arch: x86_64
+          api-level: ${{ env.API_LEVEL }}
+          target: ${{ env.EMULATOR_TARGET }}
+          arch: ${{ env.EMULATOR_ARCH }}
           channel: stable
           emulator-options: -no-snapshot-save -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
           disable-animations: true
           emulator-boot-timeout: 900
-          script: |
-            # Install the app under test first: benchmarktest measures the installed baselinetest app.
-            ./gradlew :baselinetest:installBenchmark --no-daemon
-            ./gradlew :benchmarktest:connectedBenchmarkAndroidTest --no-daemon
+          script: ./gradlew :benchmark-app:installRelease :benchmarktest:connectedDebugAndroidTest --no-daemon || { adb logcat -d -t 4000 > logcat.txt; exit 1; }
 
       - name: Upload test reports
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: benchmarktest-api${{ inputs.api-level }}
+          name: benchmarktest
           path: |
             benchmarktest/build/reports/androidTests/
             benchmarktest/build/outputs/androidTest-results/
             benchmarktest/build/outputs/connected_android_test_additional_output/
+            logcat.txt
           if-no-files-found: ignore
 
   baselinetest:
-    name: Baseline Profile
+    name: Baseline Profile (baseline app)
+    needs: prepare
     runs-on: ubuntu-latest
     timeout-minutes: 60
 
@@ -244,14 +328,25 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Set up JDK 17
-        uses: actions/setup-java@v4
+      - name: Set up JDK 21
+        uses: actions/setup-java@v5
         with:
           distribution: temurin
-          java-version: "17"
+          java-version: "21"
 
-      - name: Set up Gradle
+      - name: Set up Gradle (read-only, uses the cache from prepare)
         uses: gradle/actions/setup-gradle@v4
+        with:
+          cache-read-only: true
+
+      - name: Restore Android SDK cache
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            ${{ env.SDK_ROOT }}/platforms/android-37.1
+            ${{ env.SDK_ROOT }}/build-tools/36.0.0
+          key: ${{ env.SDK_CACHE_KEY }}
+          fail-on-cache-miss: true
 
       - name: Enable KVM for hardware acceleration
         run: |
@@ -260,50 +355,35 @@ jobs:
           sudo udevadm trigger --name-match=kvm
 
       - name: Restore AVD cache
-        uses: actions/cache@v4
-        id: avd-cache
+        uses: actions/cache/restore@v4
         with:
           path: |
             ~/.android/avd/*
             ~/.android/adb*
-          key: avd-${{ inputs.api-level }}-${{ inputs.target }}-x86_64
+            ${{ env.SDK_ROOT }}/system-images
+          key: ${{ env.AVD_CACHE_KEY }}
+          fail-on-cache-miss: true
 
-      - name: Create AVD and generate snapshot for caching
-        if: steps.avd-cache.outputs.cache-hit != 'true'
+      - name: Run Baseline Profile (baseline app) on emulator
         uses: reactivecircus/android-emulator-runner@v2
         with:
-          api-level: ${{ inputs.api-level }}
-          target: ${{ inputs.target }}
-          arch: x86_64
-          channel: stable
-          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
-          disable-animations: false
-          force-avd-creation: false
-          emulator-boot-timeout: 900
-          script: echo "Generated AVD snapshot for caching."
-
-      - name: Run Baseline Profile on emulator
-        uses: reactivecircus/android-emulator-runner@v2
-        with:
-          api-level: ${{ inputs.api-level }}
-          target: ${{ inputs.target }}
-          arch: x86_64
+          api-level: ${{ env.API_LEVEL }}
+          target: ${{ env.EMULATOR_TARGET }}
+          arch: ${{ env.EMULATOR_ARCH }}
           channel: stable
           emulator-options: -no-snapshot-save -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
           disable-animations: true
           emulator-boot-timeout: 900
-          script: |
-            # Install the app under test first: baselinetest profiles the installed benchmarktest app.
-            ./gradlew :benchmarktest:installBenchmark --no-daemon
-            ./gradlew :baselinetest:connectedBenchmarkAndroidTest --no-daemon
+          script: ./gradlew :baseline-app:installRelease :baselinetest:connectedDebugAndroidTest --no-daemon || { adb logcat -d -t 4000 > logcat.txt; exit 1; }
 
       - name: Upload test reports
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: baselinetest-api${{ inputs.api-level }}
+          name: baselinetest
           path: |
             baselinetest/build/reports/androidTests/
             baselinetest/build/outputs/androidTest-results/
             baselinetest/build/outputs/connected_android_test_additional_output/
+            logcat.txt
           if-no-files-found: ignore

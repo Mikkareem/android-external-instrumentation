@@ -18,6 +18,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import java.util.regex.Pattern
 
+private const val TARGET_PACKAGE = "com.example.demo.releaseui"
 private const val WAIT_MS = 5_000L
 
 /**
@@ -29,15 +30,15 @@ class ReleaseAppUiTest {
 
     private val instrumentation = InstrumentationRegistry.getInstrumentation()
     private val device: UiDevice = UiDevice.getInstance(instrumentation)
-    // The test runs inside the app under test, so its own package is the target.
-    private val TARGET_PACKAGE: String = instrumentation.targetContext.packageName
 
     @Before
     fun launchTargetApp() {
         device.pressHome()
+        // Start every test from a clean state.
+        device.executeShellCommand("am force-stop $TARGET_PACKAGE")
 
         val intent = instrumentation.context.packageManager.getLaunchIntentForPackage(TARGET_PACKAGE)
-            ?: error("$TARGET_PACKAGE is not installed. Run ./gradlew :releaseuitest:connectedReleaseAndroidTest.")
+            ?: error("$TARGET_PACKAGE is not installed. Run ./gradlew :releaseui-app:installRelease first.")
         intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
         instrumentation.context.startActivity(intent)
 

@@ -16,13 +16,21 @@ dependencyResolutionManagement {
 
 rootProject.name = "android-external-instrumentation"
 
-// demo-library : shared Compose demo UI (com.android.library, namespace com.example.demo). One variant.
-// uitest        : debug build of the demo + UIAutomator UI tests (self-instrumenting)
-// releaseuitest : minified (R8) release build of the demo + UI tests
-// benchmarktest : benchmark build + Macrobenchmark tests
-// baselinetest  : benchmark build + Baseline Profile generator
-// Each app module is standalone: no targetProjectPath, and each one depends on :demo-library.
+// demo-library : shared Compose demo UI, a Kotlin Multiplatform Android library (single variant)
+//
+// Testable apps: each depends on :demo-library and is built and installed on its own.
+// debugui-app   : debug build              -> tested by :uitest
+// releaseui-app : minified (R8) release    -> tested by :releaseuitest
+// benchmark-app : minified release         -> measured by :benchmarktest
+// baseline-app  : minified release         -> profiled by :baselinetest
+//
+// Test apps: standalone (no targetProjectPath, no dependency on the library or the apps above).
+// Each one finds and drives its testable app at runtime by package name.
 include(":demo-library")
+include(":debugui-app")
+include(":releaseui-app")
+include(":benchmark-app")
+include(":baseline-app")
 include(":uitest")
 include(":releaseuitest")
 include(":benchmarktest")

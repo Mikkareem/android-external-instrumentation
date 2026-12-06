@@ -24,8 +24,8 @@ class JourneyBenchmark {
     @get:Rule
     val benchmarkRule = MacrobenchmarkRule()
 
-    // Out-of-process: this host app measures the separately installed baselinetest app.
-    private val TARGET_PACKAGE = "com.example.demo.baselinetest"
+    // Out-of-process: the app under test is installed separately and found by package name.
+    private val TARGET_PACKAGE = "com.example.demo.benchmark"
 
     @Test
     fun pageJourney() = benchmarkRule.measureRepeated(

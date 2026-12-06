@@ -1,6 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
-    <application android:label="Demo (debug UI test)" />
+    <!-- Needed on Android 11+ so this test app can see and launch the app under test. -->
+    <queries>
+        <package android:name="com.example.demo.debugui" />
+    </queries>
+
+    <application
+        android:label="Debug UI tests" />
 
 </manifest>

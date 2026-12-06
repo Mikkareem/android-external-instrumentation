@@ -23,8 +23,8 @@ class BaselineProfileGenerator {
     @get:Rule
     val baselineProfileRule = BaselineProfileRule()
 
-    // Out-of-process: this host app generates the profile for the separately installed benchmarktest app.
-    private val TARGET_PACKAGE = "com.example.demo.benchmarktest"
+    // Out-of-process: the app under test is installed separately and found by package name.
+    private val TARGET_PACKAGE = "com.example.demo.baseline"
 
     @Test
     fun generate() = baselineProfileRule.collect(
