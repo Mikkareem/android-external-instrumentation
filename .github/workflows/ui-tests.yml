@@ -2,12 +2,6 @@ name: UI Tests (Emulator)
 
 on:
   workflow_dispatch:
-    inputs:
-      purge-caches:
-        description: "Delete ALL existing GitHub Actions caches of this repository first, then rebuild them"
-        required: true
-        default: false
-        type: boolean
 
 permissions:
   contents: read
@@ -21,28 +15,11 @@ env:
   AVD_CACHE_KEY: avd-37.0-google_apis-x86_64-v1
 
 jobs:
-  # Optional first step: wipe every existing Actions cache so everything below starts fresh.
-  purge-caches:
-    name: Purge caches
-    if: ${{ inputs.purge-caches }}
-    runs-on: ubuntu-latest
-    permissions:
-      actions: write
-      contents: read
-    steps:
-      - name: Delete all caches
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          gh cache list --repo "$GITHUB_REPOSITORY" --limit 100 || true
-          gh cache delete --all --repo "$GITHUB_REPOSITORY" || echo "No caches to delete"
-
-  # Parent job: downloads Gradle dependencies, Android SDK pieces, and the AVD once.
-  # It is the only job that writes caches. The four test jobs below only read them.
+  # Parent job. Builds every app once, uploads the APKs as temporary artifacts, and prepares the
+  # Gradle and AVD caches. It is the only job that builds or writes caches. The four test jobs
+  # below only download the APKs and read the AVD cache.
   prepare:
-    name: Prepare caches (Gradle, SDK, AVD)
-    needs: purge-caches
-    if: ${{ !cancelled() && (needs.purge-caches.result == 'success' || needs.purge-caches.result == 'skipped') }}
+    name: Prepare (build apps, caches)
     runs-on: ubuntu-latest
     timeout-minutes: 60
 
@@ -61,13 +38,61 @@ jobs:
         with:
           cache-read-only: false
 
-      - name: Download Gradle dependencies and build every module
+      - name: Build every testable app and test app
         run: >
           ./gradlew --no-daemon
           :debugui-app:assembleDebug :releaseui-app:assembleRelease
           :benchmark-app:assembleRelease :baseline-app:assembleRelease
-          :uitest:assembleDebugAndroidTest :releaseuitest:assembleDebugAndroidTest
-          :benchmarktest:assembleDebugAndroidTest :baselinetest:assembleDebugAndroidTest
+          :uitest:assembleDebug :uitest:assembleDebugAndroidTest
+          :releaseuitest:assembleDebug :releaseuitest:assembleDebugAndroidTest
+          :benchmarktest:assembleDebug :benchmarktest:assembleDebugAndroidTest
+          :baselinetest:assembleDebug :baselinetest:assembleDebugAndroidTest
+
+      - name: Stage APKs per test job
+        run: |
+          stage() { # <name> <testable-app-module> <variant> <test-app-module>
+            mkdir -p "staged/$1"
+            cp "$2/build/outputs/apk/$3/$2-$3.apk" "staged/$1/"
+            cp "$4/build/outputs/apk/debug/$4-debug.apk" "staged/$1/"
+            cp "$4/build/outputs/apk/androidTest/debug/$4-debug-androidTest.apk" "staged/$1/"
+          }
+          stage uitest        debugui-app   debug   uitest
+          stage releaseuitest releaseui-app release releaseuitest
+          stage benchmarktest benchmark-app release benchmarktest
+          stage baselinetest  baseline-app  release baselinetest
+          ls -R staged
+
+      - name: Upload APKs (uitest)
+        uses: actions/upload-artifact@v4
+        with:
+          name: apks-uitest
+          path: staged/uitest/*.apk
+          retention-days: 1
+          if-no-files-found: error
+
+      - name: Upload APKs (releaseuitest)
+        uses: actions/upload-artifact@v4
+        with:
+          name: apks-releaseuitest
+          path: staged/releaseuitest/*.apk
+          retention-days: 1
+          if-no-files-found: error
+
+      - name: Upload APKs (benchmarktest)
+        uses: actions/upload-artifact@v4
+        with:
+          name: apks-benchmarktest
+          path: staged/benchmarktest/*.apk
+          retention-days: 1
+          if-no-files-found: error
+
+      - name: Upload APKs (baselinetest)
+        uses: actions/upload-artifact@v4
+        with:
+          name: apks-baselinetest
+          path: staged/baselinetest/*.apk
+          retention-days: 1
+          if-no-files-found: error
 
       - name: Enable KVM for hardware acceleration
         run: |
@@ -112,16 +137,11 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Set up JDK 21
-        uses: actions/setup-java@v5
+      - name: Download APKs built by prepare
+        uses: actions/download-artifact@v4
         with:
-          distribution: temurin
-          java-version: "21"
-
-      - name: Set up Gradle (read-only, uses the cache from prepare)
-        uses: gradle/actions/setup-gradle@v4
-        with:
-          cache-read-only: true
+          name: apks-uitest
+          path: apks
 
       - name: Enable KVM for hardware acceleration
         run: |
@@ -142,7 +162,7 @@ jobs:
           key: ${{ env.AVD_CACHE_KEY }}
           fail-on-cache-miss: true
 
-      - name: Run UI tests (debug app) on emulator
+      - name: Install the apps and run UI tests (debug app) on emulator
         uses: reactivecircus/android-emulator-runner@v2
         with:
           api-level: ${{ env.API_LEVEL }}
@@ -152,18 +172,14 @@ jobs:
           emulator-options: -no-snapshot-save -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
           disable-animations: true
           emulator-boot-timeout: 900
-          script: ./gradlew :debugui-app:installDebug :uitest:connectedDebugAndroidTest --no-daemon || { adb logcat -d -t 4000 > logcat.txt; exit 1; }
+          script: bash .github/scripts/run-instrumentation.sh apks com.example.demo.uitest
 
-      - name: Upload test reports
+      - name: Upload test output
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: uitest
-          path: |
-            uitest/build/reports/androidTests/
-            uitest/build/outputs/androidTest-results/
-            uitest/build/outputs/connected_android_test_additional_output/
-            logcat.txt
+          name: uitest-output
+          path: test-output/
           if-no-files-found: ignore
 
   releaseuitest:
@@ -176,16 +192,11 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Set up JDK 21
-        uses: actions/setup-java@v5
+      - name: Download APKs built by prepare
+        uses: actions/download-artifact@v4
         with:
-          distribution: temurin
-          java-version: "21"
-
-      - name: Set up Gradle (read-only, uses the cache from prepare)
-        uses: gradle/actions/setup-gradle@v4
-        with:
-          cache-read-only: true
+          name: apks-releaseuitest
+          path: apks
 
       - name: Enable KVM for hardware acceleration
         run: |
@@ -206,7 +217,7 @@ jobs:
           key: ${{ env.AVD_CACHE_KEY }}
           fail-on-cache-miss: true
 
-      - name: Run UI tests (minified release app) on emulator
+      - name: Install the apps and run UI tests (minified release app) on emulator
         uses: reactivecircus/android-emulator-runner@v2
         with:
           api-level: ${{ env.API_LEVEL }}
@@ -216,18 +227,14 @@ jobs:
           emulator-options: -no-snapshot-save -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
           disable-animations: true
           emulator-boot-timeout: 900
-          script: ./gradlew :releaseui-app:installRelease :releaseuitest:connectedDebugAndroidTest --no-daemon || { adb logcat -d -t 4000 > logcat.txt; exit 1; }
+          script: bash .github/scripts/run-instrumentation.sh apks com.example.demo.releaseuitest
 
-      - name: Upload test reports
+      - name: Upload test output
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: releaseuitest
-          path: |
-            releaseuitest/build/reports/androidTests/
-            releaseuitest/build/outputs/androidTest-results/
-            releaseuitest/build/outputs/connected_android_test_additional_output/
-            logcat.txt
+          name: releaseuitest-output
+          path: test-output/
           if-no-files-found: ignore
 
   benchmarktest:
@@ -240,16 +247,11 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Set up JDK 21
-        uses: actions/setup-java@v5
+      - name: Download APKs built by prepare
+        uses: actions/download-artifact@v4
         with:
-          distribution: temurin
-          java-version: "21"
-
-      - name: Set up Gradle (read-only, uses the cache from prepare)
-        uses: gradle/actions/setup-gradle@v4
-        with:
-          cache-read-only: true
+          name: apks-benchmarktest
+          path: apks
 
       - name: Enable KVM for hardware acceleration
         run: |
@@ -270,7 +272,7 @@ jobs:
           key: ${{ env.AVD_CACHE_KEY }}
           fail-on-cache-miss: true
 
-      - name: Run Macrobenchmark (benchmark app) on emulator
+      - name: Install the apps and run Macrobenchmark (benchmark app) on emulator
         uses: reactivecircus/android-emulator-runner@v2
         with:
           api-level: ${{ env.API_LEVEL }}
@@ -280,18 +282,14 @@ jobs:
           emulator-options: -no-snapshot-save -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
           disable-animations: true
           emulator-boot-timeout: 900
-          script: ./gradlew :benchmark-app:installRelease :benchmarktest:connectedDebugAndroidTest --no-daemon || { adb logcat -d -t 4000 > logcat.txt; exit 1; }
+          script: bash .github/scripts/run-instrumentation.sh apks com.example.demo.benchmarktest -e androidx.benchmark.suppressErrors EMULATOR,NOT-SELF-INSTRUMENTING
 
-      - name: Upload test reports
+      - name: Upload test output
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: benchmarktest
-          path: |
-            benchmarktest/build/reports/androidTests/
-            benchmarktest/build/outputs/androidTest-results/
-            benchmarktest/build/outputs/connected_android_test_additional_output/
-            logcat.txt
+          name: benchmarktest-output
+          path: test-output/
           if-no-files-found: ignore
 
   baselinetest:
@@ -304,16 +302,11 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Set up JDK 21
-        uses: actions/setup-java@v5
+      - name: Download APKs built by prepare
+        uses: actions/download-artifact@v4
         with:
-          distribution: temurin
-          java-version: "21"
-
-      - name: Set up Gradle (read-only, uses the cache from prepare)
-        uses: gradle/actions/setup-gradle@v4
-        with:
-          cache-read-only: true
+          name: apks-baselinetest
+          path: apks
 
       - name: Enable KVM for hardware acceleration
         run: |
@@ -334,7 +327,7 @@ jobs:
           key: ${{ env.AVD_CACHE_KEY }}
           fail-on-cache-miss: true
 
-      - name: Run Baseline Profile (baseline app) on emulator
+      - name: Install the apps and run Baseline Profile (baseline app) on emulator
         uses: reactivecircus/android-emulator-runner@v2
         with:
           api-level: ${{ env.API_LEVEL }}
@@ -344,16 +337,12 @@ jobs:
           emulator-options: -no-snapshot-save -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
           disable-animations: true
           emulator-boot-timeout: 900
-          script: ./gradlew :baseline-app:installRelease :baselinetest:connectedDebugAndroidTest --no-daemon || { adb logcat -d -t 4000 > logcat.txt; exit 1; }
+          script: bash .github/scripts/run-instrumentation.sh apks com.example.demo.baselinetest
 
-      - name: Upload test reports
+      - name: Upload test output
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: baselinetest
-          path: |
-            baselinetest/build/reports/androidTests/
-            baselinetest/build/outputs/androidTest-results/
-            baselinetest/build/outputs/connected_android_test_additional_output/
-            logcat.txt
+          name: baselinetest-output
+          path: test-output/
           if-no-files-found: ignore

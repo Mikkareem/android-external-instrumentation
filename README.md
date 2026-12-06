@@ -43,11 +43,13 @@ Needs a connected device or emulator on API 37. Install the testable app, then r
 
 ## CI
 
-`.github/workflows/ui-tests.yml` (manual dispatch):
+`.github/workflows/ui-tests.yml` (manual dispatch, API 37 emulator only):
 
-1. **Purge caches** (only if the `purge-caches` input is true) deletes every existing Actions cache.
-2. **Prepare** is the parent job. It downloads the Gradle dependencies, builds every module, and creates the AVD snapshot. It is the only job that writes caches.
-3. If prepare succeeds, **four jobs run in parallel**, one per testable app and test app pair. They only read the caches and fail if one is missing. On failure they upload `logcat.txt`.
+1. **Prepare** is the parent job. It builds every testable app and test app with Gradle, uploads the APKs as one-day artifacts (`apks-uitest`, `apks-releaseuitest`, `apks-benchmarktest`, `apks-baselinetest`), and creates the AVD snapshot cache. It is the only job that builds anything or writes caches.
+2. If prepare succeeds, **four jobs run in parallel**, one per testable app and test app pair. Each downloads only its own three APKs, restores the AVD cache (and fails if it is missing), installs the APKs with `adb`, and runs the test app with `am instrument`. They do not run Gradle. The install and run logic lives in `.github/scripts/run-instrumentation.sh`.
+3. Each job uploads `test-output/` (instrumentation output, `logcat.txt` on failure, and any Macrobenchmark output).
+
+To empty the GitHub Actions caches, delete them in the repository's Actions settings or with `gh cache delete --all`.
 
 ## Notes
 
