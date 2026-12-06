@@ -6,6 +6,8 @@
         <package android:name="com.example.demo.baselinetest" />
     </queries>
 
-    <application android:label="Demo (benchmarktest host)" />
+    <application
+        android:label="Demo (benchmarktest host)"
+        android:usesCleartextTraffic="true" />
 
 </manifest>
