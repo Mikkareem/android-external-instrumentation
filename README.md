@@ -6,6 +6,7 @@
 | `uitest`          | `com.android.test`                | Standalone UIAutomator test app. Has **no** `targetProjectPath`. Drives `com.example.demo` by package name at runtime. |
 | `macrobenchmark`  | `com.example.demo.macrobenchmark` | Standalone Macrobenchmark test app. Has **no** `targetProjectPath`. Measures cold startup (with and without a baseline profile) and a page journey. |
 | `baselineprofile` | `com.example.demo.baselineprofile`| Standalone Baseline Profile generator app. Has **no** `targetProjectPath`. Runs the user journeys and writes a profile you copy into `app`. |
+| `release-ui-test` | `com.example.demo.releaseuitest` | Standalone UI test app for the **release** build of `app` (minified and resource-shrunk with R8). Has **no** `targetProjectPath`. Runs the same journeys as `uitest`, plus a check that the installed app is not debuggable. |
 
 Nothing is linked at build time. Each module is built and installed on its own, and each one reaches `com.example.demo` through the device by package name. The trade-off: Gradle does not keep the modules in sync, and you move the baseline profile between them by hand (see below).
 
@@ -48,6 +49,17 @@ adb pull <device path printed by step 2> app/src/main/baselineProfiles/baseline-
 ```
 
 `CompilationMode.Partial(BaselineProfileMode.Require)` fails if the profile is not installed, so run step 3 before step 4. Results print in the test output.
+
+### Release UI tests (minified build)
+
+The `app` release build is minified and resource-shrunk, and it is signed with the debug key so it installs without a keystore. Do not distribute it.
+
+```bash
+./gradlew :app:installRelease
+./gradlew :release-ui-test:connectedDebugAndroidTest
+```
+
+The `benchmark` build type inherits from `release`, so it is minified too.
 
 ## How the UIAutomator tests work
 

@@ -22,6 +22,16 @@ android {
     }
 
     buildTypes {
+        release {
+            // Minified + resource-shrunk, so :release-ui-test tests the real shipping configuration.
+            isMinifyEnabled = true
+            isShrinkResources = true
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
+            // Signed with the debug key so `installRelease` works without a release keystore.
+            // Do not use this build for distribution.
+            signingConfig = signingConfigs.getByName("debug")
+        }
+
         // Used by :macrobenchmark and :baselineprofile. Release-like (not debuggable) so
         // measurements are representative, but signed with the debug key so it installs anywhere.
         create("benchmark") {
