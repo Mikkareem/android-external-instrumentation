@@ -1,15 +1,23 @@
 #!/usr/bin/env bash
 # Installs the APKs of one testable app + its standalone test app, then runs the test app.
 #
-# usage: run-instrumentation.sh <apk-dir> <test-app-id> [extra "am instrument" args, e.g. -e key value]
+# usage: run-instrumentation.sh <apk-dir> <test-app-id | component> [extra "am instrument" args, e.g. -e key value]
 #
-# <apk-dir> holds three APKs: the testable app, the test app, and the test app's androidTest APK.
-# The test app's instrumentation lives in <test-app-id>.test.
+# <apk-dir> holds the APKs to install: normally the testable app, the test app, and the test app's
+# androidTest APK; for the in-process pair, just the testable app and the test app.
+# A plain <test-app-id> runs <test-app-id>.test/androidx.test.runner.AndroidJUnitRunner.
+# If the argument contains "/", it is used as the full instrumentation component as given.
 set -uo pipefail
 
 apk_dir=$1
 test_app=$2
 shift 2
+
+if [[ "$test_app" == */* ]]; then
+  component="$test_app"
+else
+  component="${test_app}.test/androidx.test.runner.AndroidJUnitRunner"
+fi
 
 out_dir="${GITHUB_WORKSPACE:-$PWD}/test-output"
 mkdir -p "$out_dir"
@@ -31,8 +39,8 @@ for apk in "${apks[@]}"; do
   echo "::endgroup::"
 done
 
-echo "Running ${test_app}.test"
-adb shell am instrument -w "$@" "${test_app}.test/androidx.test.runner.AndroidJUnitRunner" \
+echo "Running $component"
+adb shell am instrument -w "$@" "$component" \
   | tee "$out_dir/instrumentation.txt"
 
 # Pull Macrobenchmark / Baseline Profile output if any (best effort).

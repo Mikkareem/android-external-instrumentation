@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <!-- Runs this APK's tests inside the process of com.example.demo.inprocess. -->
+    <instrumentation
+        android:name="androidx.test.runner.AndroidJUnitRunner"
+        android:label="In-process tests"
+        android:targetPackage="com.example.demo.inprocess" />
+
+    <!-- Needed on Android 11+ so the tests can see and launch the app. -->
+    <queries>
+        <package android:name="com.example.demo.inprocess" />
+    </queries>
+
+    <application android:label="In-process tests" />
+
+</manifest>

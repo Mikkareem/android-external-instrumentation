@@ -55,7 +55,7 @@ fun FormScreen() {
                 result = when {
                     !agreed -> "Please agree to continue"
                     name.isBlank() -> "Name is required"
-                    else -> "Hello, ${name.trim()}!"
+                    else -> DemoDependencies.greetingService.greet(name.trim())
                 }
             },
             modifier = Modifier.testTag("submit_button")

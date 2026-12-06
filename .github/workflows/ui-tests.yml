@@ -47,6 +47,7 @@ jobs:
           :releaseuitest:assembleDebug :releaseuitest:assembleDebugAndroidTest
           :benchmarktest:assembleDebug :benchmarktest:assembleDebugAndroidTest
           :baselinetest:assembleDebug :baselinetest:assembleDebugAndroidTest
+          :inprocess-app:assembleDebug :inprocesstest:assembleDebug
 
       - name: Stage APKs per test job
         run: |
@@ -60,6 +61,10 @@ jobs:
           stage releaseuitest releaseui-app release releaseuitest
           stage benchmarktest benchmark-app release benchmarktest
           stage baselinetest  baseline-app  release baselinetest
+          # In-process pair: the test APK is the instrumentation APK, so there is no androidTest APK.
+          mkdir -p staged/inprocesstest
+          cp inprocess-app/build/outputs/apk/debug/inprocess-app-debug.apk staged/inprocesstest/
+          cp inprocesstest/build/outputs/apk/debug/inprocesstest-debug.apk staged/inprocesstest/
           ls -R staged
 
       - name: Upload APKs (uitest)
@@ -91,6 +96,14 @@ jobs:
         with:
           name: apks-baselinetest
           path: staged/baselinetest/*.apk
+          retention-days: 1
+          if-no-files-found: error
+
+      - name: Upload APKs (inprocesstest)
+        uses: actions/upload-artifact@v4
+        with:
+          name: apks-inprocesstest
+          path: staged/inprocesstest/*.apk
           retention-days: 1
           if-no-files-found: error
 
@@ -344,5 +357,60 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: baselinetest-output
+          path: test-output/
+          if-no-files-found: ignore
+
+  inprocesstest:
+    name: In-process tests (Compose + MockK)
+    needs: prepare
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Download APKs built by prepare
+        uses: actions/download-artifact@v4
+        with:
+          name: apks-inprocesstest
+          path: apks
+
+      - name: Enable KVM for hardware acceleration
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      - name: Make the Android SDK directory writable (cache restore and installs need it)
+        run: sudo chown -R "$USER":"$(id -gn)" "$SDK_ROOT"
+
+      - name: Restore AVD cache
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            ~/.android/avd/*
+            ~/.android/adb*
+            ${{ env.SDK_ROOT }}/system-images
+          key: ${{ env.AVD_CACHE_KEY }}
+          fail-on-cache-miss: true
+
+      - name: Install the apps and run In-process tests (Compose + MockK) on emulator
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: ${{ env.API_LEVEL }}
+          target: ${{ env.EMULATOR_TARGET }}
+          arch: ${{ env.EMULATOR_ARCH }}
+          channel: stable
+          emulator-options: -no-snapshot-save -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
+          disable-animations: true
+          emulator-boot-timeout: 900
+          script: bash .github/scripts/run-instrumentation.sh apks com.example.demo.inprocesstest/androidx.test.runner.AndroidJUnitRunner -e package com.example.demo.inprocesstest
+
+      - name: Upload test output
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: inprocesstest-output
           path: test-output/
           if-no-files-found: ignore
