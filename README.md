@@ -1,13 +1,15 @@
 # android-external-instrumentation
 
-Two independent Android apps in one Gradle build:
+| Module            | Application ID / namespace       | What it is |
+|-------------------|----------------------------------|------------|
+| `app`             | `com.example.demo`              | Simple Jetpack Compose app with 3 pages (Home, Form, Todo) and interactive components. Each interactive element has a `testTag`. Has a `benchmark` build type (release-like, not debuggable). |
+| `uitest`          | `com.android.test`              | Standalone UIAutomator test app. Has **no** `targetProjectPath`. It finds and drives `com.example.demo` at runtime by package name. |
+| `macrobenchmark`  | `com.example.demo.macrobenchmark` | Macrobenchmark tests (cold startup with and without a baseline profile, plus a page journey for frame timing). Linked to `:app` with `targetProjectPath = ":app"`. |
+| `baselineprofile` | `com.example.demo.baselineprofile` | Baseline Profile producer. Runs the user journeys and generates the profile that `:app` ships. Linked to `:app` with `targetProjectPath = ":app"`. |
 
-| Module   | Application ID    | What it is |
-|----------|-------------------|------------|
-| `app`    | `com.example.demo` | Simple Jetpack Compose app with 3 pages (Home, Form, Todo) and interactive components. Each interactive element has a `testTag`. |
-| `uitest` | `com.android.test` | Standalone UIAutomator test app. **Not** a `com.android.test` module and has **no** `targetProjectPath`. It finds and drives `com.example.demo` at runtime by package name. |
+`uitest` is not linked to the app at build time, so it is built and installed on its own. The test app targets the app through the device, not through Gradle.
 
-Because the test app is not linked to the app at build time, each one is built and installed on its own. The test app targets the app through the device, not through Gradle.
+`macrobenchmark` and `baselineprofile` are linked to `:app` on purpose. Gradle requires `targetProjectPath` for `com.android.test` modules, and the baseline profile plugin uses that link to build the app's `benchmark` variant and to put the generated profile into the APK.
 
 ## Pages in `com.example.demo`
 
@@ -26,6 +28,20 @@ Requires JDK 17+ and the Android SDK (platform 36, build-tools installed by AGP)
 # 2. Build and run the UIAutomator tests (installs com.android.test and runs it on the device)
 ./gradlew :uitest:connectedDebugAndroidTest
 ```
+
+### Baseline Profile and Macrobenchmark
+
+Run these on a connected device or emulator (API 28+ for baseline profile generation).
+
+```bash
+# Generate the baseline profile. The result is written into the app's build and shipped in its APK.
+./gradlew :app:generateBaselineProfile
+
+# Run the macrobenchmarks against the benchmark build of the app (startup and page journey).
+./gradlew :macrobenchmark:connectedBenchmarkAndroidTest
+```
+
+Benchmark results are printed in the test output and written under `macrobenchmark/build/outputs/`. Benchmarks need a non-debuggable app build, which is why they use the `benchmark` variant and not `debug`.
 
 The test run fails with a clear message if `com.example.demo` is not installed.
 
