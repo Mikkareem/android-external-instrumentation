@@ -19,7 +19,6 @@ env:
   EMULATOR_ARCH: x86_64
   SDK_ROOT: /usr/local/lib/android/sdk
   AVD_CACHE_KEY: avd-37.0-google_apis-x86_64-v1
-  SDK_CACHE_KEY: android-sdk-37.1-buildtools36-v1
 
 jobs:
   # Optional first step: wipe every existing Actions cache so everything below starts fresh.
@@ -62,14 +61,6 @@ jobs:
         with:
           cache-read-only: false
 
-      - name: Restore Android SDK cache
-        uses: actions/cache@v4
-        with:
-          path: |
-            ${{ env.SDK_ROOT }}/platforms/android-37.1
-            ${{ env.SDK_ROOT }}/build-tools/36.0.0
-          key: ${{ env.SDK_CACHE_KEY }}
-
       - name: Download Gradle dependencies and build every module
         run: >
           ./gradlew --no-daemon
@@ -83,6 +74,9 @@ jobs:
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
+
+      - name: Make the Android SDK directory writable (cache restore and installs need it)
+        run: sudo chown -R "$USER":"$(id -gn)" "$SDK_ROOT"
 
       - name: Restore AVD cache
         id: avd-cache
@@ -129,20 +123,14 @@ jobs:
         with:
           cache-read-only: true
 
-      - name: Restore Android SDK cache
-        uses: actions/cache/restore@v4
-        with:
-          path: |
-            ${{ env.SDK_ROOT }}/platforms/android-37.1
-            ${{ env.SDK_ROOT }}/build-tools/36.0.0
-          key: ${{ env.SDK_CACHE_KEY }}
-          fail-on-cache-miss: true
-
       - name: Enable KVM for hardware acceleration
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
+
+      - name: Make the Android SDK directory writable (cache restore and installs need it)
+        run: sudo chown -R "$USER":"$(id -gn)" "$SDK_ROOT"
 
       - name: Restore AVD cache
         uses: actions/cache/restore@v4
@@ -199,20 +187,14 @@ jobs:
         with:
           cache-read-only: true
 
-      - name: Restore Android SDK cache
-        uses: actions/cache/restore@v4
-        with:
-          path: |
-            ${{ env.SDK_ROOT }}/platforms/android-37.1
-            ${{ env.SDK_ROOT }}/build-tools/36.0.0
-          key: ${{ env.SDK_CACHE_KEY }}
-          fail-on-cache-miss: true
-
       - name: Enable KVM for hardware acceleration
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
+
+      - name: Make the Android SDK directory writable (cache restore and installs need it)
+        run: sudo chown -R "$USER":"$(id -gn)" "$SDK_ROOT"
 
       - name: Restore AVD cache
         uses: actions/cache/restore@v4
@@ -269,20 +251,14 @@ jobs:
         with:
           cache-read-only: true
 
-      - name: Restore Android SDK cache
-        uses: actions/cache/restore@v4
-        with:
-          path: |
-            ${{ env.SDK_ROOT }}/platforms/android-37.1
-            ${{ env.SDK_ROOT }}/build-tools/36.0.0
-          key: ${{ env.SDK_CACHE_KEY }}
-          fail-on-cache-miss: true
-
       - name: Enable KVM for hardware acceleration
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
+
+      - name: Make the Android SDK directory writable (cache restore and installs need it)
+        run: sudo chown -R "$USER":"$(id -gn)" "$SDK_ROOT"
 
       - name: Restore AVD cache
         uses: actions/cache/restore@v4
@@ -339,20 +315,14 @@ jobs:
         with:
           cache-read-only: true
 
-      - name: Restore Android SDK cache
-        uses: actions/cache/restore@v4
-        with:
-          path: |
-            ${{ env.SDK_ROOT }}/platforms/android-37.1
-            ${{ env.SDK_ROOT }}/build-tools/36.0.0
-          key: ${{ env.SDK_CACHE_KEY }}
-          fail-on-cache-miss: true
-
       - name: Enable KVM for hardware acceleration
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
+
+      - name: Make the Android SDK directory writable (cache restore and installs need it)
+        run: sudo chown -R "$USER":"$(id -gn)" "$SDK_ROOT"
 
       - name: Restore AVD cache
         uses: actions/cache/restore@v4

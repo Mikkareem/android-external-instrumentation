@@ -46,7 +46,7 @@ Needs a connected device or emulator on API 37. Install the testable app, then r
 `.github/workflows/ui-tests.yml` (manual dispatch):
 
 1. **Purge caches** (only if the `purge-caches` input is true) deletes every existing Actions cache.
-2. **Prepare** is the parent job. It downloads the Gradle dependencies, builds every module, downloads the SDK 37.1 platform, and creates the AVD snapshot. It is the only job that writes caches.
+2. **Prepare** is the parent job. It downloads the Gradle dependencies, builds every module, and creates the AVD snapshot. It is the only job that writes caches.
 3. If prepare succeeds, **four jobs run in parallel**, one per testable app and test app pair. They only read the caches and fail if one is missing. On failure they upload `logcat.txt`.
 
 ## Notes
