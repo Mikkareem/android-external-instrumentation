@@ -1,24 +1,20 @@
-// Standalone UIAutomator test app. It is NOT a com.android.test module and has no
-// targetProjectPath, so it does not depend on :app at build time. It drives the app
-// by package name at runtime (see DemoAppUiTest.kt).
+// UI tests for :debugui-app. Run: ./gradlew :uitest:connectedDebugAndroidTest
+// Standalone test app: no targetProjectPath and no dependency on the library or on the app it tests.
+// It finds and drives the app under test at runtime by package name.
 plugins {
     alias(libs.plugins.android.application)
-    alias(libs.plugins.kotlin.android)
 }
 
 android {
-    namespace = "com.android.test"
-    compileSdk = 36
-
-    compileOptions {
-        sourceCompatibility = JavaVersion.VERSION_17
-        targetCompatibility = JavaVersion.VERSION_17
+    namespace = "com.example.demo.uitest"
+    compileSdk {
+        version = release(37) { minorApiLevel = 1 }
     }
 
     defaultConfig {
-        applicationId = "com.android.test"
+        applicationId = "com.example.demo.uitest"
         minSdk = 24
-        targetSdk = 36
+        targetSdk = 37
         versionCode = 1
         versionName = "1.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
@@ -30,10 +26,4 @@ dependencies {
     androidTestImplementation(libs.androidx.test.ext.junit)
     androidTestImplementation(libs.androidx.test.uiautomator)
     androidTestImplementation(libs.junit)
-}
-
-kotlin {
-    compilerOptions {
-        jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17)
-    }
 }
