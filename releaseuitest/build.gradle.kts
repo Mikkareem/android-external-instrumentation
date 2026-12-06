@@ -45,6 +45,8 @@ android {
 dependencies {
     implementation(project(":demo-library"))
     androidTestImplementation(libs.androidx.test.runner)
+    // AndroidJUnitRunner loads androidx.tracing.Trace. Declare it so R8 keeps it in the minified test APK.
+    androidTestImplementation("androidx.tracing:tracing:1.2.0")
     androidTestImplementation(libs.androidx.test.ext.junit)
     androidTestImplementation(libs.androidx.test.uiautomator)
     androidTestImplementation(libs.junit)
