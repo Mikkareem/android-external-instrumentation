@@ -20,7 +20,8 @@ permissions:
   contents: read
 
 jobs:
-  ui-tests:
+  uitest:
+    name: UI Tests (debug)
     runs-on: ubuntu-latest
     timeout-minutes: 60
 
@@ -66,7 +67,7 @@ jobs:
           emulator-boot-timeout: 900
           script: echo "Generated AVD snapshot for caching."
 
-      - name: Run UI tests on emulator
+      - name: Run UI Tests (debug) on emulator
         uses: reactivecircus/android-emulator-runner@v2
         with:
           api-level: ${{ inputs.api-level }}
@@ -77,21 +78,21 @@ jobs:
           disable-animations: true
           emulator-boot-timeout: 900
           script: |
-            ./gradlew :app:installDebug --no-daemon
             ./gradlew :uitest:connectedDebugAndroidTest --no-daemon
 
       - name: Upload test reports
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: ui-test-reports-api${{ inputs.api-level }}
+          name: uitest-api${{ inputs.api-level }}
           path: |
             uitest/build/reports/androidTests/
             uitest/build/outputs/androidTest-results/
+            uitest/build/outputs/connected_android_test_additional_output/
           if-no-files-found: ignore
 
-  release-ui-test:
-    name: Release UI Tests
+  releaseuitest:
+    name: UI Tests (release, minified)
     runs-on: ubuntu-latest
     timeout-minutes: 60
 
@@ -137,7 +138,7 @@ jobs:
           emulator-boot-timeout: 900
           script: echo "Generated AVD snapshot for caching."
 
-      - name: Run Release UI Tests on emulator
+      - name: Run UI Tests (release, minified) on emulator
         uses: reactivecircus/android-emulator-runner@v2
         with:
           api-level: ${{ inputs.api-level }}
@@ -148,21 +149,20 @@ jobs:
           disable-animations: true
           emulator-boot-timeout: 900
           script: |
-            ./gradlew :app:installRelease --no-daemon
-            ./gradlew :release-ui-test:connectedDebugAndroidTest --no-daemon
+            ./gradlew :releaseuitest:connectedReleaseAndroidTest --no-daemon
 
       - name: Upload test reports
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: release-ui-test-api${{ inputs.api-level }}
+          name: releaseuitest-api${{ inputs.api-level }}
           path: |
-            release-ui-test/build/reports/androidTests/
-            release-ui-test/build/outputs/androidTest-results/
-            release-ui-test/build/outputs/connected_android_test_additional_output/
+            releaseuitest/build/reports/androidTests/
+            releaseuitest/build/outputs/androidTest-results/
+            releaseuitest/build/outputs/connected_android_test_additional_output/
           if-no-files-found: ignore
 
-  macrobenchmark:
+  benchmarktest:
     name: Macrobenchmark
     runs-on: ubuntu-latest
     timeout-minutes: 60
@@ -220,21 +220,20 @@ jobs:
           disable-animations: true
           emulator-boot-timeout: 900
           script: |
-            ./gradlew :app:installBenchmark --no-daemon
-            ./gradlew :macrobenchmark:connectedDebugAndroidTest --no-daemon
+            ./gradlew :benchmarktest:connectedBenchmarkAndroidTest --no-daemon
 
       - name: Upload test reports
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: macrobenchmark-api${{ inputs.api-level }}
+          name: benchmarktest-api${{ inputs.api-level }}
           path: |
-            macrobenchmark/build/reports/androidTests/
-            macrobenchmark/build/outputs/androidTest-results/
-            macrobenchmark/build/outputs/connected_android_test_additional_output/
+            benchmarktest/build/reports/androidTests/
+            benchmarktest/build/outputs/androidTest-results/
+            benchmarktest/build/outputs/connected_android_test_additional_output/
           if-no-files-found: ignore
 
-  baselineprofile:
+  baselinetest:
     name: Baseline Profile
     runs-on: ubuntu-latest
     timeout-minutes: 60
@@ -292,16 +291,15 @@ jobs:
           disable-animations: true
           emulator-boot-timeout: 900
           script: |
-            ./gradlew :app:installBenchmark --no-daemon
-            ./gradlew :baselineprofile:connectedDebugAndroidTest --no-daemon
+            ./gradlew :baselinetest:connectedBenchmarkAndroidTest --no-daemon
 
       - name: Upload test reports
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: baselineprofile-api${{ inputs.api-level }}
+          name: baselinetest-api${{ inputs.api-level }}
           path: |
-            baselineprofile/build/reports/androidTests/
-            baselineprofile/build/outputs/androidTest-results/
-            baselineprofile/build/outputs/connected_android_test_additional_output/
+            baselinetest/build/reports/androidTests/
+            baselinetest/build/outputs/androidTest-results/
+            baselinetest/build/outputs/connected_android_test_additional_output/
           if-no-files-found: ignore

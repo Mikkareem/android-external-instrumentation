@@ -16,13 +16,14 @@ dependencyResolutionManagement {
 
 rootProject.name = "android-external-instrumentation"
 
-// app      : the Compose app under test (com.example.demo)
-// uitest           : standalone UIAutomator test app (com.android.test), NOT linked via targetProjectPath
-// macrobenchmark   : standalone Macrobenchmark test app (com.android.application), NOT linked via targetProjectPath
-// baselineprofile  : standalone Baseline Profile generator app (com.android.application), NOT linked via targetProjectPath
-// release-ui-test : standalone UI test app for the minified RELEASE build of :app, NOT linked via targetProjectPath
-include(":app")
+// demo-library : shared Compose demo UI (com.android.library, namespace com.example.demo). One variant.
+// uitest        : debug build of the demo + UIAutomator UI tests (self-instrumenting)
+// releaseuitest : minified (R8) release build of the demo + UI tests
+// benchmarktest : benchmark build + Macrobenchmark tests
+// baselinetest  : benchmark build + Baseline Profile generator
+// Each app module is standalone: no targetProjectPath, and each one depends on :demo-library.
+include(":demo-library")
 include(":uitest")
-include(":macrobenchmark")
-include(":baselineprofile")
-include(":release-ui-test")
+include(":releaseuitest")
+include(":benchmarktest")
+include(":baselinetest")
